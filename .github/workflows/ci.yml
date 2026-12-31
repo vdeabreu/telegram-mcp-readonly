@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t telegram-mcp-readonly .
+      - name: The image runs the test suite
+        run: |
+          docker run --rm --entrypoint sh -v "$PWD/tests:/app/tests:ro" -u root telegram-mcp-readonly -c \
+            "pip install -q pytest && cd /app && python -m pytest -q -p no:cacheprovider tests"
+      - name: The container starts, serves /healthz and guards /mcp
+        run: |
+          mkdir -p state
+          token=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+          # A well-formed session that is logged in nowhere: the server starts, Telegram is never reached.
+          session=$(docker run --rm --entrypoint python telegram-mcp-readonly -c "from telethon.sessions import \
+          StringSession; from telethon.crypto import AuthKey; s = StringSession(); s.set_dc(2, '149.154.167.51', 443); \
+          s.auth_key = AuthKey(bytes(256)); print(s.save())")
+          docker run -d --name tmr -u "$(id -u):$(id -g)" -p 127.0.0.1:8765:8765 \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -v "$PWD/state:/state" \
+            -e TELEGRAM_MCP_API_ID=1 -e TELEGRAM_MCP_API_HASH=0123456789abcdef0123456789abcdef \
+            -e TELEGRAM_MCP_SESSION="$session" \
+            -e TELEGRAM_MCP_PUBLIC_URL=http://localhost:8765 \
+            -e TELEGRAM_MCP_TOKEN="$token" \
+            telegram-mcp-readonly
+          for i in $(seq 30); do curl -fsS http://localhost:8765/healthz && break; sleep 1; done
+          echo
+          curl -fsS http://localhost:8765/healthz | grep -q '"status":"ok"'
+          # Default IP filter: only Anthropic's ranges reach /mcp, even with the right token.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8765/mcp \
+            -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' -d '{}')
+          test "$code" = 403
+      - if: failure()
+        run: docker logs tmr || true
