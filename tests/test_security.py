@@ -243,3 +243,26 @@ def test_login_refuses_to_print_the_session_on_a_terminal(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     assert main(["login"]) == 1
     assert "redirect it to a file" in capsys.readouterr().err
+
+
+def test_login_writes_only_the_session_on_stdout(env, monkeypatch, capsys):
+    """Telethon's start() prints a greeting on stdout; it must not end up in the session file."""
+    from telegram_mcp_readonly import server
+
+    class FakeClient:
+        session = type("S", (), {"save": lambda self: "1SESSION"})()
+
+        async def start(self, **kw):
+            print("Signed in successfully as Someone")
+
+        async def get_me(self):
+            return type("Me", (), {"first_name": "Someone", "last_name": None, "id": 1})()
+
+        async def disconnect(self):
+            pass
+
+    monkeypatch.setattr(server, "new_client", lambda *a, **k: FakeClient())
+    monkeypatch.setattr("sys.stdout.isatty", lambda: False)
+    assert server.main(["login"]) == 0
+    out = capsys.readouterr()
+    assert out.out == "1SESSION\n" and "Signed in successfully" in out.err

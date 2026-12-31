@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import functools
 import getpass
 import ipaddress
@@ -228,10 +229,12 @@ def _ask(prompt: str, secret: bool = False) -> str:
 async def _login(settings: Settings) -> int:
     # The only place that uses an unguarded client: signing in needs auth.* requests.
     client = new_client(settings, guarded=False)
-    await client.start(phone=lambda: _ask("Phone number (international format, e.g. +33...): "),
-                       code_callback=lambda: _ask("Code sent by Telegram: "),
-                       password=lambda: _ask("Two-step verification password: ", secret=True))
-    me = await client.get_me()
+    # Telethon prints "Signed in successfully as ..." on stdout: keep stdout for the session alone.
+    with contextlib.redirect_stdout(sys.stderr):
+        await client.start(phone=lambda: _ask("Phone number (international format, e.g. +33...): "),
+                           code_callback=lambda: _ask("Code sent by Telegram: "),
+                           password=lambda: _ask("Two-step verification password: ", secret=True))
+        me = await client.get_me()
     session = client.session.save()
     await client.disconnect()
     print(f"Signed in as {me.first_name or ''} {me.last_name or ''} (id {me.id}). This session appears in "
