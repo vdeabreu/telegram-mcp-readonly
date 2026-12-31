@@ -114,7 +114,7 @@ def build_server(settings: Settings, reader: Reader, *, http: bool = True) -> MC
     async def read_messages(
         chat: Annotated[str, CHAT_ARG],
         limit: Annotated[int, Field(ge=1, le=100)] = 30,
-        before_id: Annotated[int | None, Field(description="Only messages older than this id "
+        before_id: Annotated[int | None, Field(ge=1, description="Only messages older than this id "
                                                            "(older_before_id of the previous page).")] = None,
     ) -> dict[str, Any]:
         """The latest messages of a chat, oldest first. Does not mark them as read."""
@@ -143,7 +143,7 @@ def build_server(settings: Settings, reader: Reader, *, http: bool = True) -> MC
     @audited
     async def message_context(
         chat: Annotated[str, CHAT_ARG],
-        message_id: Annotated[int, Field(description="Message id, e.g. from a search result.")],
+        message_id: Annotated[int, Field(ge=1, description="Message id, e.g. from a search result.")],
         before: Annotated[int, Field(ge=0, le=50)] = 5,
         after: Annotated[int, Field(ge=0, le=50)] = 5,
     ) -> dict[str, Any]:
@@ -231,7 +231,7 @@ async def _login(settings: Settings) -> int:
     client = new_client(settings, guarded=False)
     # Telethon prints "Signed in successfully as ..." on stdout: keep stdout for the session alone.
     with contextlib.redirect_stdout(sys.stderr):
-        await client.start(phone=lambda: _ask("Phone number (international format, e.g. +33...): "),
+        await client.start(phone=lambda: _ask("Phone number (international format, +<country code><number>): "),
                            code_callback=lambda: _ask("Code sent by Telegram: "),
                            password=lambda: _ask("Two-step verification password: ", secret=True))
         me = await client.get_me()

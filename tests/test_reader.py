@@ -32,7 +32,7 @@ def test_empty_allow_list_reads_nothing(settings, backend):
     assert backend.reads == []
 
 
-@pytest.mark.parametrize("ref", [SECRET, str(SECRET), "Secret", "secret", BOB, "@bob_b", "Bob", "-100", "", "123"])
+@pytest.mark.parametrize("ref", [SECRET, str(SECRET), "Secret", "secret", BOB, "@bob_b", "Bob", "-100", "123"])
 def test_other_chats_are_refused_like_unknown_ones(reader, backend, ref):
     with pytest.raises(ReaderError, match="not one of the chats this server may read"):
         run(reader.read_messages, ref)
@@ -125,3 +125,11 @@ def test_limits_are_clamped(reader, backend):
     run(reader.read_messages, FAMILY, -5)
     run(reader.message_context, FAMILY, 3, 500, 500)
     assert backend.limits == [100, 1, 50, 51]
+
+
+def test_empty_reference_never_matches_a_nameless_chat(settings, backend):
+    backend.chats.append(type(backend.chats[0])(-1003333, "", "supergroup", None, 0, None))  # deleted account
+    reader = Reader(replace(settings, allowed_chats=(FAMILY, -1003333)), backend)
+    for ref in ("", "  "):
+        with pytest.raises(ReaderError, match="No chat given"):
+            run(reader.read_messages, ref)

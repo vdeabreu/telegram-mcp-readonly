@@ -71,6 +71,8 @@ class Reader:
         chats, _ = await self.allowed()
         text = str(ref).strip()
         matches: list[Chat] = []
+        if not text:
+            raise ReaderError("No chat given: use an id from list_chats.")
         if text.lstrip("-").isdigit():
             matches = [c for c in chats if c.id == int(text)]
         elif text.startswith("@"):

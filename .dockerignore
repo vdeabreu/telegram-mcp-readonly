@@ -1,0 +1,11 @@
+# Never send local secrets or state to the Docker build context.
+.env
+secrets/
+state/
+apache/
+.venv/
+.git/
+tests/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/

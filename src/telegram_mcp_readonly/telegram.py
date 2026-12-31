@@ -196,10 +196,15 @@ class TelethonBackend:
         if self._dialogs and time.monotonic() - self._dialogs_at < self.DIALOGS_TTL:
             return self._dialogs
         chats = []
-        async for d in self.client.iter_dialogs():
-            chats.append(Chat(id=d.id, name=d.name or "", kind=_kind(d.entity),
-                              username=(getattr(d.entity, "username", None) or None),
-                              unread=d.unread_count, last_date=d.date))
+        try:
+            async for d in self.client.iter_dialogs():
+                chats.append(Chat(id=d.id, name=d.name or "", kind=_kind(d.entity),
+                                  username=(getattr(d.entity, "username", None) or None),
+                                  unread=d.unread_count, last_date=d.date))
+        except errors.FloodWaitError as exc:
+            raise TelegramUnavailable(f"Telegram asks to wait {exc.seconds} s before reading more.") from exc
+        except errors.RPCError as exc:
+            raise TelegramUnavailable(f"Telegram refused the request: {exc}") from exc
         self._dialogs, self._dialogs_at = chats, time.monotonic()
         return chats
 

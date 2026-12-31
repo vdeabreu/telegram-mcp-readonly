@@ -55,15 +55,17 @@ You need a server with Docker and an HTTPS reverse proxy (Apache, nginx or Caddy
    ```sh
    git clone https://github.com/vdeabreu/telegram-mcp-readonly && cd telegram-mcp-readonly
    cp deploy/env.example .env        # set TELEGRAM_MCP_API_ID and TELEGRAM_MCP_PUBLIC_URL
+   docker compose build
+   # Compose mounts every secret file, so all four must exist (mode 0600) before any command.
    mkdir -p secrets state && chmod 700 secrets
-   (umask 077
-    printf '%s' 'YOUR_API_HASH' > secrets/api_hash
-    : > secrets/session
-    docker compose run --rm -T telegram-mcp-readonly gen-token > secrets/token
-    docker compose run --rm telegram-mcp-readonly hash-password > secrets/password_hash)
+   (umask 077; touch secrets/api_hash secrets/session secrets/token secrets/password_hash)
+   read -rs -p "api_hash: " h && printf '%s' "$h" > secrets/api_hash; unset h; echo
+   docker run --rm telegram-mcp-readonly:local gen-token > secrets/token
+   docker run --rm -it -u "$(id -u):$(id -g)" -v "$PWD/secrets:/out" --entrypoint sh \
+     telegram-mcp-readonly:local -c 'telegram-mcp-readonly hash-password > /out/password_hash'
    ```
    `hash-password` asks for the password you will type when connecting claude.ai (20 characters
-   or more, e.g. `openssl rand -base64 30`).
+   or more, e.g. `openssl rand -base64 30`); only its scrypt hash is saved.
 
 3. **Sign in to Telegram** (phone number, the code Telegram sends, then your two-step
    verification password if you have one). The session string goes to stdout, straight into the
